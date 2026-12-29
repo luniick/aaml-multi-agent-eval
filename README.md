@@ -1,43 +1,28 @@
-# AAML: Evaluating AutoGen and BabyAGI Frameworks
+# AAML: AutoGen vs. a BabyAGI-style Task Loop for Audio Transcription and Translation
 
-## Overview
+Master's course project at LMU Munich by Sebastian Loftus and Karen Luna Samanez.
 
-In this research, we evaluate the performance of the AutoGen and BabyAGI agent frameworks for managing the transcription and translation of audio files, using OpenAI's Whisper and GPT-3.5-turbo models. The gigaspeech dataset serves as our testing ground to compare these frameworks across various computational setups, from single CPU nodes to multiple nodes. Our focus extends beyond task execution times to include the qualitative aspects of translation variability, providing insights into scalability and efficiency. This repository includes the necessary scripts and notebooks for reproducing our experiments and further exploration.
+We compared two ways of orchestrating the same LLM pipeline — transcribe English speech with Whisper, then translate the transcript to Spanish with GPT-3.5-turbo — and measured how long each step takes and how much the translations vary between runs:
 
-## Installation
+| Notebook | Orchestration |
+| --- | --- |
+| `whisper_audio_parallel.ipynb` | **AutoGen** (pyautogen 0.2): an assistant agent calls two registered tools, transcription and translation. Translation runs line by line in a `multiprocessing` pool (`worker.py`). |
+| `whisper_babyagi_audio.ipynb` | A **BabyAGI-style** task loop that we implemented ourselves: transcription and translation tasks are queued per audio file and executed with a thread pool. |
 
-To set up your environment for running the experiments, follow these steps. Make sure you have Python installed on your system.
+Test data: English audio chunks from the [GigaSpeech](https://github.com/SpeechColab/GigaSpeech) XS subset (about 0.2 hours). The dataset is not included; it requires accepting its terms of use.
 
-1. Clone the repository:
-2. Install required packages:
+## Setup
 
-pip install notebook==7.1.3
+```bash
+pip install -r requirements.txt
+# ffmpeg is needed by pydub and is installed with the system package manager, e.g.
+sudo apt install ffmpeg
+export OPENAI_API_KEY=...   # never commit the key
+```
 
-pip install pandas==2.2.2
+Put the `.wav` chunks into `xs_chunks_0000/` (or change the path in the notebook) and run the notebooks top to bottom. The AutoGen notebook prints the time of both tools at the end; the BabyAGI-style notebook prints them and writes the transcriptions and translations to `transcription_1.csv`.
 
-pip install openai==1.20.0
+## Notes
 
-pip install faster-whisper==1.0.1
-
-pip install ipywidgets==8.1.2
-
-pip install pydub==0.25.1
-
-pip install pyautogen==0.2.26
-
-pip install ffmpeg==4.4.2
-
-## Usage
-
-To start working with the notebooks and scripts included in this project, perform the following steps:
-
-1. Open the notebook named `whisper_audio_parallel.ipynb` to evaluate AutoGEN.
-2. Open the notebook named `whisper_babyagi_audio.ipynb` to evaluate BabyAGI
-3. Follow the instructions within the notebook to run the experiment.
-4. Change the paths to your input audio files and desired output files.
-
-## Authors
-
-- Sebastian Loftus
-- Karen Luna Samanez
-
+- The two set-ups differ on purpose: AutoGen lets the LLM decide which tool to call on one concatenated audio file, while the task loop fixes the order and processes the files in parallel. Timings therefore compare orchestration approaches, not identical workloads.
+- The Whisper model is `small`, quantised to int8, on CPU (`faster-whisper`).

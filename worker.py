@@ -1,18 +1,19 @@
-# worker.py
+"""Translation worker for the AutoGen experiment.
+
+multiprocessing needs the function in an importable module, so it lives here and not in the notebook.
+The OpenAI key is read from the OPENAI_API_KEY environment variable.
+"""
+
+import os
 
 from openai import OpenAI
-import openai
 
-
-openai.api_key = ("")
 
 class GPTModel:
-    def __init__(self, model, gpt_api_key):
-        self.gpt_api_key = gpt_api_key
+    def __init__(self, model, gpt_api_key=None):
         self.model = model
-        self.client = OpenAI(api_key=self.gpt_api_key)
+        self.client = OpenAI(api_key=gpt_api_key or os.environ.get("OPENAI_API_KEY"))
 
-    # Define the function to translate the text
     def translate_text(self, input_text, source_language, target_language):
         response = self.client.chat.completions.create(
             model=self.model,
@@ -25,21 +26,24 @@ class GPTModel:
                 },
             ],
         )
+        return response.choices[0].message.content if response.choices else None
 
-        # Correctly accessing the response content
-        translated_text = response.choices[0].message.content if response.choices else None
-        return translated_text
 
-gpt_model = GPTModel("gpt-3.5-turbo", openai.api_key)
+_model = None
+
+
+def _get_model():
+    # created lazily in each worker process
+    global _model
+    if _model is None:
+        _model = GPTModel("gpt-3.5-turbo")
+    return _model
+
 
 def worker_translate(args):
+    """Translate one transcript line of the form '<start>s to <end>s: <text>'; other lines pass through."""
     line, source_language, target_language = args
-    parts = line.strip().split(": ")
-    if len(parts) == 2:
-        timestamp, text = parts[0], parts[1]
-        translated_text = gpt_model.translate_text(text, source_language, target_language)
-        translated_line = f"{timestamp}: {translated_text}"
-        return translated_line
-    else:
+    timestamp, sep, text = line.strip().partition(": ")
+    if not sep or not text:
         return line.strip()
-
+    return f"{timestamp}: {_get_model().translate_text(text, source_language, target_language)}"
